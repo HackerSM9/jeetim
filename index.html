@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JSONDrop — JSON File Uploader & URL Generator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Subtle scrollbar styling */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(100, 116, 139, 0.55);
+    }
+    /* Toast transition */
+    .toast-enter {
+      transform: translateY(16px);
+      opacity: 0;
+    }
+    .toast-active {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased min-h-screen transition-colors duration-200 flex flex-col">
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-emerald-500 flex items-center justify-center shadow-lg shadow-indigo-500/20 text-white font-mono font-bold text-sm">
+          {}
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight leading-none flex items-center gap-2">
+            JSONDrop
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+              JSONBin.io
+            </span>
+          </h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Upload JSON. Get a shareable URL.</p>
+        </div>
+      </div>
+
+      <!-- Right Controls -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- Mode Badge -->
+        <button id="headerModeBtn" type="button" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all cursor-pointer">
+          <span id="headerModeDot" class="w-2 h-2 rounded-full"></span>
+          <span id="headerModeText">Local Preview</span>
+        </button>
+
+        <!-- Theme Toggle -->
+        <button id="themeToggle" type="button" aria-label="Toggle theme" class="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors">
+          <!-- Sun icon (shown in dark mode) -->
+          <svg id="sunIcon" class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+          </svg>
+          <!-- Moon icon (shown in light mode) -->
+          <svg id="moonIcon" class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+    <!-- 1. API Configuration Panel -->
+    <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 shadow-sm overflow-hidden">
+      <div class="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800/80">
+        <div class="flex items-start gap-3">
+          <div class="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/>
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-sm sm:text-base font-semibold">API Configuration & Mode</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Connect your <a href="https://jsonbin.io" target="_blank" rel="noopener" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium">JSONBin.io</a> account to host JSON permanently, or use Local Preview Mode to test instantly.
+            </p>
+          </div>
+        </div>
+
+        <!-- Mode Switcher Pill -->
+        <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 self-start lg:self-auto shrink-0">
+          <button id="modeLocalBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all">
+            Local Preview
+          </button>
+          <button id="modeApiBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all">
+            Real Upload (JSONBin.io)
+          </button>
+        </div>
+      </div>
+
+      <div class="p-4 sm:p-5 bg-slate-50/60 dark:bg-slate-900/40">
+        <div class="flex flex-col md:flex-row gap-3 items-stretch md:items-end">
+          <div class="flex-1">
+            <label for="apiKeyInput" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              JSONBin.io <code class="font-mono text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10 px-1.5 py-0.5 rounded">X-Master-Key</code>
+            </label>
+            <div class="relative">
+              <input id="apiKeyInput" type="password" placeholder="Paste your $2a$10$... Master Key here"
+                class="w-full pl-3.5 pr-11 py-2.5 rounded-xl text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all" />
+              <button id="toggleKeyVisibility" type="button" title="Show/Hide API Key"
+                class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors">
+                <svg id="eyeOpenIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                </svg>
+                <svg id="eyeClosedIcon" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button id="saveKeyBtn" type="button" class="flex-1 md:flex-none px-4 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-500/20 transition-all">
+              Save Key
+            </button>
+            <button id="clearKeyBtn" type="button" class="px-3.5 py-2.5 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-all">
+              Clear
+            </button>
+          </div>
+        </div>
+
+        <div class="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <p class="flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-emerald-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+            </svg>
+            Your key is stored <strong>only in your browser's localStorage</strong> and sent directly to <code class="font-mono">api.jsonbin.io</code>.
+          </p>
+          <p>
+            Find it: <strong>jsonbin.io → Log in → API Keys → Copy X-Master-Key</strong>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Workspace Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Left Column: Upload & Editor (7 cols) -->
+      <section class="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 shadow-sm overflow-hidden flex flex-col">
+        <!-- Tabs Header -->
+        <div class="px-4 sm:px-5 pt-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-1">
+            <button id="tabUploadBtn" type="button" class="px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors border-indigo-500 text-indigo-600 dark:text-indigo-400">
+              Upload .json File
+            </button>
+            <button id="tabEditorBtn" type="button" class="px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200">
+              Paste / Edit JSON
+            </button>
+          </div>
+
+          <!-- Live Validation Badge -->
+          <div id="validationBadge" class="mb-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            Valid JSON
+          </div>
+        </div>
+
+        <div class="p-4 sm:p-5 space-y-4">
+          <!-- Optional Bin Name -->
+          <div class="flex flex-col sm:flex-row gap-3">
+            <div class="flex-1">
+              <label for="binNameInput" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                Bin Name <span class="text-slate-400 font-normal">(optional)</span>
+              </label>
+              <input id="binNameInput" type="text" placeholder="e.g., app-config, mock-users-v1"
+                class="w-full px-3.5 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all" />
+            </div>
+            <div class="flex items-end">
+              <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 cursor-pointer text-xs font-medium text-slate-700 dark:text-slate-300 select-none h-[38px]">
+                <input id="privateBinToggle" type="checkbox" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                <span>Private Bin</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Upload Zone Panel -->
+          <div id="uploadPanel" class="space-y-3">
+            <div id="dropZone"
+              class="relative border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-500 rounded-2xl p-8 sm:p-10 text-center bg-slate-50/70 dark:bg-slate-950/50 transition-all cursor-pointer group">
+              <input id="fileInput" type="file" accept=".json,application/json" class="hidden" />
+              <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+                </svg>
+              </div>
+              <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                Drag & drop your <code class="font-mono text-indigo-600 dark:text-indigo-400">.json</code> file here
+              </p>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                or <span class="text-indigo-600 dark:text-indigo-400 underline font-medium">click to browse</span> from your device
+              </p>
+              <p id="selectedFileLabel" class="mt-3 text-xs font-mono text-emerald-600 dark:text-emerald-400 hidden"></p>
+            </div>
+
+            <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+              <span>Want to test quickly?</span>
+              <button id="loadSampleBtn" type="button" class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium">
+                Load sample JSON
+              </button>
+            </div>
+          </div>
+
+          <!-- Raw Editor Panel -->
+          <div id="editorPanel" class="hidden space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                Size: <span id="jsonSizeText" class="text-slate-800 dark:text-slate-200 font-semibold">0 B</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button id="prettifyBtn" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+                  Format / Prettify
+                </button>
+                <button id="minifyBtn" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+                  Minify
+                </button>
+                <button id="clearEditorBtn" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-lg transition-colors">
+                  Clear
+                </button>
+              </div>
+            </div>
+            <textarea id="jsonEditor" spellcheck="false" rows="12" placeholder='{"hello": "world"}'
+              class="w-full p-4 rounded-xl font-mono text-xs sm:text-sm leading-relaxed bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all resize-y"></textarea>
+            <p id="jsonErrorMsg" class="text-xs font-mono text-rose-600 dark:text-rose-400 hidden"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Duration Selector + Upload Action + Result Card (5 cols) -->
+      <div class="lg:col-span-5 space-y-6">
+
+        <!-- Duration / Management Time Card -->
+        <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 shadow-sm p-4 sm:p-5 space-y-4">
+          <div>
+            <h2 class="text-sm font-semibold flex items-center gap-2">
+              <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+              </svg>
+              Retention / Management Duration
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Select how long you intend to keep this JSON URL active.
+            </p>
+          </div>
+
+          <!-- Pill Selector -->
+          <div id="durationPills" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <button type="button" data-duration="3600000" class="duration-pill px-3 py-2 rounded-xl text-xs font-semibold border transition-all text-center">
+              1 Hour
+            </button>
+            <button type="button" data-duration="86400000" class="duration-pill px-3 py-2 rounded-xl text-xs font-semibold border transition-all text-center">
+              24 Hours
+            </button>
+            <button type="button" data-duration="604800000" class="duration-pill px-3 py-2 rounded-xl text-xs font-semibold border transition-all text-center">
+              7 Days
+            </button>
+            <button type="button" data-duration="2592000000" class="duration-pill px-3 py-2 rounded-xl text-xs font-semibold border transition-all text-center">
+              30 Days
+            </button>
+            <button type="button" data-duration="never" class="duration-pill col-span-2 sm:col-span-2 px-3 py-2 rounded-xl text-xs font-semibold border transition-all text-center">
+              Never (Permanent)
+            </button>
+          </div>
+
+          <div class="p-3 rounded-xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 text-[11px] leading-relaxed text-amber-800 dark:text-amber-300">
+            <strong>Note:</strong> JSONBin.io doesn't auto-delete bins by timer. JSONDrop tracks the expiration timestamp locally in your browser and flags expired bins so you can delete them from JSONBin.io with one click.
+          </div>
+
+          <!-- Generate URL Button -->
+          <button id="generateBtn" type="button"
+            class="w-full py-3 px-4 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-emerald-600 hover:from-indigo-500 hover:to-emerald-500 shadow-lg shadow-indigo-500/25 active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+            <svg id="generateIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/>
+            </svg>
+            <svg id="generateSpinner" class="w-4 h-4 animate-spin hidden" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+            </svg>
+            <span id="generateBtnText">Generate URL</span>
+          </button>
+        </section>
+
+        <!-- Result Card (hidden until upload succeeds) -->
+        <section id="resultCard" class="hidden rounded-2xl border border-emerald-200 dark:border-emerald-500/30 bg-white dark:bg-slate-900/90 shadow-md shadow-emerald-500/5 overflow-hidden">
+          <div class="px-4 sm:px-5 py-3 bg-emerald-50 dark:bg-emerald-500/10 border-b border-emerald-200/70 dark:border-emerald-500/20 flex items-center justify-between">
+            <span class="text-xs font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+              </svg>
+              URL Generated Successfully
+            </span>
+            <span id="resultModeTag" class="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold">
+              JSONBin
+            </span>
+          </div>
+
+          <div class="p-4 sm:p-5 space-y-4">
+            <!-- URL Box -->
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Shareable URL</label>
+              <div class="flex items-center gap-2">
+                <input id="resultUrlInput" type="text" readonly
+                  class="flex-1 min-w-0 px-3 py-2 rounded-xl font-mono text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 select-all" />
+                <button id="copyResultUrlBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 transition-colors">
+                  Copy
+                </button>
+              </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="grid grid-cols-2 gap-2">
+              <a id="openResultLink" href="#" target="_blank" rel="noopener"
+                class="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
+                </svg>
+                Open in New Tab
+              </a>
+              <button id="copySnippetBtn" type="button"
+                class="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+                </svg>
+                Copy Fetch Snippet
+              </button>
+            </div>
+
+            <!-- Metadata Grid -->
+            <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+              <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/70">
+                <span class="text-slate-500 dark:text-slate-400 block text-[10px]">Bin ID</span>
+                <span id="metaBinId" class="font-mono font-semibold truncate block mt-0.5">—</span>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/70">
+                <span class="text-slate-500 dark:text-slate-400 block text-[10px]">Size</span>
+                <span id="metaSize" class="font-mono font-semibold block mt-0.5">—</span>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/70">
+                <span class="text-slate-500 dark:text-slate-400 block text-[10px]">Created</span>
+                <span id="metaCreated" class="font-medium block mt-0.5">—</span>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/70">
+                <span class="text-slate-500 dark:text-slate-400 block text-[10px]">Expires In</span>
+                <span id="metaExpiry" class="font-semibold text-emerald-600 dark:text-emerald-400 block mt-0.5">—</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+
+    <!-- 5. Saved Bins / History Dashboard -->
+    <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 shadow-sm overflow-hidden">
+      <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-semibold flex items-center gap-2">
+            Saved Bins & History
+            <span id="historyCount" class="px-2 py-0.5 text-xs font-mono rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span>
+          </h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Track expiration timers, copy URLs, preview JSON, or delete expired bins.
+          </p>
+        </div>
+        <button id="clearHistoryBtn" type="button" class="self-start sm:self-auto px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors">
+          Clear Local History
+        </button>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <th class="px-4 sm:px-5 py-3 font-semibold">Name / Mode</th>
+              <th class="px-4 py-3 font-semibold">Bin ID / URL</th>
+              <th class="px-4 py-3 font-semibold">Size</th>
+              <th class="px-4 py-3 font-semibold">Status</th>
+              <th class="px-4 py-3 font-semibold">Expiry Countdown</th>
+              <th class="px-4 sm:px-5 py-3 font-semibold text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="historyTableBody" class="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
+            <!-- Populated by JS -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Empty State -->
+      <div id="emptyHistoryState" class="py-12 px-4 text-center">
+        <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center font-mono text-lg">
+          { }
+        </div>
+        <p class="text-sm font-medium text-slate-700 dark:text-slate-300">No saved bins yet</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Upload a JSON file or generate a preview URL to see it here.</p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- View JSON Modal -->
+  <div id="jsonModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+    <div class="w-full max-w-2xl rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
+        <div class="min-w-0">
+          <h3 id="modalTitle" class="text-sm font-semibold truncate">JSON Preview</h3>
+          <p id="modalSubtitle" class="text-xs font-mono text-slate-500 dark:text-slate-400 truncate mt-0.5"></p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="modalCopyBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors">
+            Copy JSON
+          </button>
+          <button id="modalCloseBtn" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition-colors">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="p-4 overflow-auto flex-1 bg-slate-50 dark:bg-slate-950">
+        <pre id="modalJsonContent" class="font-mono text-xs leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-[calc(100%-2.5rem)]"></div>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-200 dark:border-slate-800/80 py-5 text-center text-xs text-slate-500 dark:text-slate-400">
+    JSONDrop • Powered by <a href="https://jsonbin.io" target="_blank" rel="noopener" class="hover:text-indigo-500 underline">JSONBin.io</a> • Keys stay strictly in your browser.
+  </footer>
+
+  <script>
+    // =========================================================================
+    // State & Storage Keys
+    // =========================================================================
+    const STORAGE_KEY_API = 'jsondrop_api_key';
+    const STORAGE_KEY_HISTORY = 'jsondrop_history_v1';
+    const STORAGE_KEY_THEME = 'jsondrop_theme';
+
+    const SAMPLE_JSON = {
+      app: "JSONDrop",
+      version: "1.0.0",
+      status: "active",
+      features: ["drag-and-drop", "validation", "jsonbin-api", "expiration-tracking"],
+      createdAt: new Date().toISOString()
+    };
+
+    let state = {
+      mode: 'local', // 'local' | 'api'
+      apiKey: '',
+      selectedDuration: 86400000, // default 24 Hours
+      history: [],
+      lastResult: null,
+      activeBlobUrls: new Map()
+    };
+
+    // =========================================================================
+    // DOM Elements
+    // =========================================================================
+    const el = {
+      themeToggle: document.getElementById('themeToggle'),
+      headerModeBtn: document.getElementById('headerModeBtn'),
+      headerModeDot: document.getElementById('headerModeDot'),
+      headerModeText: document.getElementById('headerModeText'),
+      modeLocalBtn: document.getElementById('modeLocalBtn'),
+      modeApiBtn: document.getElementById('modeApiBtn'),
+      apiKeyInput: document.getElementById('apiKeyInput'),
+      toggleKeyVisibility: document.getElementById('toggleKeyVisibility'),
+      eyeOpenIcon: document.getElementById('eyeOpenIcon'),
+      eyeClosedIcon: document.getElementById('eyeClosedIcon'),
+      saveKeyBtn: document.getElementById('saveKeyBtn'),
+      clearKeyBtn: document.getElementById('clearKeyBtn'),
+
+      tabUploadBtn: document.getElementById('tabUploadBtn'),
+      tabEditorBtn: document.getElementById('tabEditorBtn'),
+      uploadPanel: document.getElementById('uploadPanel'),
+      editorPanel: document.getElementById('editorPanel'),
+      dropZone: document.getElementById('dropZone'),
+      fileInput: document.getElementById('fileInput'),
+      selectedFileLabel: document.getElementById('selectedFileLabel'),
+      loadSampleBtn: document.getElementById('loadSampleBtn'),
+
+      binNameInput: document.getElementById('binNameInput'),
+      privateBinToggle: document.getElementById('privateBinToggle'),
+      jsonEditor: document.getElementById('jsonEditor'),
+      jsonSizeText: document.getElementById('jsonSizeText'),
+      jsonErrorMsg: document.getElementById('jsonErrorMsg'),
+      validationBadge: document.getElementById('validationBadge'),
+      prettifyBtn: document.getElementById('prettifyBtn'),
+      minifyBtn: document.getElementById('minifyBtn'),
+      clearEditorBtn: document.getElementById('clearEditorBtn'),
+
+      durationPills: document.querySelectorAll('.duration-pill'),
+      generateBtn: document.getElementById('generateBtn'),
+      generateBtnText: document.getElementById('generateBtnText'),
+      generateIcon: document.getElementById('generateIcon'),
+      generateSpinner: document.getElementById('generateSpinner'),
+
+      resultCard: document.getElementById('resultCard'),
+      resultModeTag: document.getElementById('resultModeTag'),
+      resultUrlInput: document.getElementById('resultUrlInput'),
+      copyResultUrlBtn: document.getElementById('copyResultUrlBtn'),
+      openResultLink: document.getElementById('openResultLink'),
+      copySnippetBtn: document.getElementById('copySnippetBtn'),
+      metaBinId: document.getElementById('metaBinId'),
+      metaSize: document.getElementById('metaSize'),
+      metaCreated: document.getElementById('metaCreated'),
+      metaExpiry: document.getElementById('metaExpiry'),
+
+      historyTableBody: document.getElementById('historyTableBody'),
+      historyCount: document.getElementById('historyCount'),
+      emptyHistoryState: document.getElementById('emptyHistoryState'),
+      clearHistoryBtn: document.getElementById('clearHistoryBtn'),
+
+      jsonModal: document.getElementById('jsonModal'),
+      modalTitle: document.getElementById('modalTitle'),
+      modalSubtitle: document.getElementById('modalSubtitle'),
+      modalJsonContent: document.getElementById('modalJsonContent'),
+      modalCopyBtn: document.getElementById('modalCopyBtn'),
+      modalCloseBtn: document.getElementById('modalCloseBtn'),
+
+      toastContainer: document.getElementById('toastContainer'),
+    };
+
+    // =========================================================================
+    // Utilities
+    // =========================================================================
+    function formatBytes(bytes) {
+      if (bytes === 0) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    }
+
+    function formatTimeAgo(timestamp) {
+      return new Date(timestamp).toLocaleString([], {
+        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+      });
+    }
+
+    function formatCountdown(expiresAt) {
+      if (!expiresAt) return 'Permanent';
+      const diff = expiresAt - Date.now();
+      if (diff <= 0) return 'Expired';
+      const sec = Math.floor(diff / 1000);
+      const min = Math.floor(sec / 60);
+      const hr = Math.floor(min / 60);
+      const days = Math.floor(hr / 24);
+      if (days > 0) return `${days}d ${hr % 24}h left`;
+      if (hr > 0) return `${hr}h ${min % 60}m left`;
+      if (min > 0) return `${min}m ${sec % 60}s left`;
+      return `${sec}s left`;
+    }
+
+    function showToast(message, type = 'info') {
+      const colors = {
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        error: 'bg-rose-600 text-white border-rose-500',
+        info: 'bg-slate-800 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-700 dark:border-slate-200'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto toast-enter transition-all duration-300 px-4 py-3 rounded-xl border shadow-lg text-xs font-medium flex items-center gap-2 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      el.toastContainer.appendChild(toast);
+      requestAnimationFrame(() => {
+        toast.classList.remove('toast-enter');
+        toast.classList.add('toast-active');
+      });
+      setTimeout(() => {
+        toast.classList.remove('toast-active');
+        toast.classList.add('toast-enter');
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function copyText(text, successMsg = 'Copied to clipboard!') {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg, 'success');
+      } catch (err) {
+        showToast('Failed to copy text.', 'error');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    function validateJsonInput() {
+      const raw = el.jsonEditor.value.trim();
+      const bytes = new Blob([el.jsonEditor.value]).size;
+      el.jsonSizeText.textContent = formatBytes(bytes);
+
+      if (!raw) {
+        el.validationBadge.className = 'mb-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700';
+        el.validationBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Empty';
+        el.jsonErrorMsg.classList.add('hidden');
+        return { valid: false, error: 'JSON content is empty.' };
+      }
+
+      try {
+        const parsed = JSON.parse(raw);
+        el.validationBadge.className = 'mb-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20';
+        el.validationBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Valid JSON';
+        el.jsonErrorMsg.classList.add('hidden');
+        return { valid: true, parsed, raw, bytes };
+      } catch (e) {
+        el.validationBadge.className = 'mb-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20';
+        el.validationBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span> Invalid JSON';
+        el.jsonErrorMsg.textContent = e.message;
+        el.jsonErrorMsg.classList.remove('hidden');
+        return { valid: false, error: e.message };
+      }
+    }
+
+    // =========================================================================
+    // Mode & Theme Management
+    // =========================================================================
+    function applyMode(mode) {
+      state.mode = mode;
+      if (mode === 'api') {
+        el.modeApiBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-indigo-600 text-white shadow-sm';
+        el.modeLocalBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+        el.headerModeBtn.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 transition-all cursor-pointer';
+        el.headerModeDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        el.headerModeText.textContent = 'JSONBin.io API';
+      } else {
+        el.modeLocalBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-indigo-600 text-white shadow-sm';
+        el.modeApiBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+        el.headerModeBtn.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400 transition-all cursor-pointer';
+        el.headerModeDot.className = 'w-2 h-2 rounded-full bg-amber-500';
+        el.headerModeText.textContent = 'Local Preview';
+      }
+    }
+
+    function updateDurationUI() {
+      el.durationPills.forEach(btn => {
+        const val = btn.dataset.duration;
+        const isActive = (val === 'never' && state.selectedDuration === null) ||
+                         (Number(val) === state.selectedDuration);
+        if (isActive) {
+          btn.className = 'duration-pill px-3 py-2 rounded-xl text-xs font-semibold border transition-all text-center border-indigo-500 bg-indigo-600 text-white shadow-sm shadow-indigo-500/20' + (val === 'never' ? ' col-span-2 sm:col-span-2' : '');
+        } else {
+          btn.className = 'duration-pill px-3 py-2 rounded-xl text-xs font-semibold border transition-all text-center border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-indigo-400' + (val === 'never' ? ' col-span-2 sm:col-span-2' : '');
+        }
+      });
+    }
+
+    // =========================================================================
+    // Upload & Editor Tabs
+    // =========================================================================
+    function switchTab(tab) {
+      if (tab === 'upload') {
+        el.tabUploadBtn.className = 'px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors border-indigo-500 text-indigo-600 dark:text-indigo-400';
+        el.tabEditorBtn.className = 'px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200';
+        el.uploadPanel.classList.remove('hidden');
+        el.editorPanel.classList.add('hidden');
+      } else {
+        el.tabEditorBtn.className = 'px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors border-indigo-500 text-indigo-600 dark:text-indigo-400';
+        el.tabUploadBtn.className = 'px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200';
+        el.editorPanel.classList.remove('hidden');
+        el.uploadPanel.classList.add('hidden');
+      }
+    }
+
+    function handleFileSelect(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        el.jsonEditor.value = e.target.result;
+        if (!el.binNameInput.value.trim()) {
+          el.binNameInput.value = file.name.replace(/\.json$/i, '');
+        }
+        el.selectedFileLabel.textContent = `Loaded: ${file.name} (${formatBytes(file.size)})`;
+        el.selectedFileLabel.classList.remove('hidden');
+        const res = validateJsonInput();
+        if (res.valid) {
+          showToast(`Loaded "${file.name}" successfully`, 'success');
+        } else {
+          showToast('File loaded, but contains invalid JSON.', 'error');
+          switchTab('editor');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // =========================================================================
+    // History Persistence & Rendering
+    // =========================================================================
+    function loadHistory() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_HISTORY);
+        state.history = raw ? JSON.parse(raw) : [];
+      } catch {
+        state.history = [];
+      }
+      renderHistory();
+    }
+
+    function saveHistory() {
+      localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(state.history));
+      renderHistory();
+    }
+
+    function renderHistory() {
+      el.historyCount.textContent = state.history.length;
+      if (state.history.length === 0) {
+        el.emptyHistoryState.classList.remove('hidden');
+        el.historyTableBody.innerHTML = '';
+        return;
+      }
+      el.emptyHistoryState.classList.add('hidden');
+
+      el.historyTableBody.innerHTML = state.history.map(item => {
+        const isExpired = item.expiresAt && item.expiresAt <= Date.now();
+        const statusBadge = isExpired
+          ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">Expired</span>`
+          : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">Active</span>`;
+
+        const modeTag = item.mode === 'api'
+          ? `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">API</span>`
+          : `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400">Local</span>`;
+
+        const displayUrl = item.url.length > 36 ? item.url.slice(0, 36) + '…' : item.url;
+
+        return `
+          <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+            <td class="px-4 sm:px-5 py-3.5">
+              <div class="font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <span class="truncate max-w-[160px]">${escapeHtml(item.name || 'Untitled Bin')}</span>
+                ${modeTag}
+              </div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${formatTimeAgo(item.createdAt)}</div>
+            </td>
+            <td class="px-4 py-3.5 font-mono text-xs text-slate-600 dark:text-slate-300">
+              <div class="font-medium">${escapeHtml(item.binId)}</div>
+              <div class="text-[11px] text-slate-400 truncate max-w-[200px]">${escapeHtml(displayUrl)}</div>
+            </td>
+            <td class="px-4 py-3.5 font-mono text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
+              ${formatBytes(item.size)}
+            </td>
+            <td class="px-4 py-3.5 whitespace-nowrap">
+              ${statusBadge}
+            </td>
+            <td class="px-4 py-3.5 font-mono text-xs whitespace-nowrap ${isExpired ? 'text-rose-500 font-semibold' : 'text-slate-600 dark:text-slate-300'}" data-countdown="${item.expiresAt || ''}">
+              ${formatCountdown(item.expiresAt)}
+            </td>
+            <td class="px-4 sm:px-5 py-3.5 text-right whitespace-nowrap">
+              <div class="inline-flex items-center gap-1.5">
+                <button type="button" onclick="window.appCopyUrl('${item.id}')" title="Copy URL"
+                  class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">
+                  Copy
+                </button>
+                <button type="button" onclick="window.appViewJson('${item.id}')" title="View JSON"
+                  class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                  View
+                </button>
+                <button type="button" onclick="window.appDeleteBin('${item.id}')" title="Delete Bin"
+                  class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors">
+                  Delete
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    // Update countdowns every second without full table re-render
+    setInterval(() => {
+      document.querySelectorAll('[data-countdown]').forEach(td => {
+        const val = td.getAttribute('data-countdown');
+        if (!val) return;
+        td.textContent = formatCountdown(Number(val));
+      });
+      if (state.lastResult && state.lastResult.expiresAt) {
+        el.metaExpiry.textContent = formatCountdown(state.lastResult.expiresAt);
+      }
+    }, 1000);
+
+    // =========================================================================
+    // Upload / Generate URL Logic
+    // =========================================================================
+    async function handleGenerateUrl() {
+      const check = validateJsonInput();
+      if (!check.valid) {
+        showToast(check.error || 'Please provide valid JSON first.', 'error');
+        switchTab('editor');
+        return;
+      }
+
+      const binName = el.binNameInput.value.trim() || `jsondrop-${Date.now().toString(36)}`;
+      const expiresAt = state.selectedDuration ? Date.now() + state.selectedDuration : null;
+      const isPrivate = el.privateBinToggle.checked;
+
+      el.generateBtn.disabled = true;
+      el.generateIcon.classList.add('hidden');
+      el.generateSpinner.classList.remove('hidden');
+      el.generateBtnText.textContent = state.mode === 'api' ? 'Uploading to JSONBin.io...' : 'Generating Preview URL...';
+
+      try {
+        let entry = null;
+
+        if (state.mode === 'api') {
+          if (!state.apiKey) {
+            showToast('Please paste and save your JSONBin.io X-Master-Key first.', 'error');
+            return;
+          }
+
+          const response = await fetch('https://api.jsonbin.io/v3/b', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Master-Key': state.apiKey,
+              'X-Bin-Private': isPrivate ? 'true' : 'false',
+              'X-Bin-Name': binName
+            },
+            body: JSON.stringify(check.parsed)
+          });
+
+          if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
+            throw new Error(errData.message || `API Error (${response.status})`);
+          }
+
+          const data = await response.json();
+          const binId = data.metadata.id;
+          const url = `https://api.jsonbin.io/v3/b/${binId}/latest`;
+
+          entry = {
+            id: 'bin_' + Date.now(),
+            binId,
+            name: binName,
+            url,
+            size: check.bytes,
+            createdAt: Date.now(),
+            expiresAt,
+            mode: 'api',
+            isPrivate,
+            content: JSON.stringify(check.parsed, null, 2)
+          };
+          showToast('Uploaded to JSONBin.io successfully!', 'success');
+        } else {
+          // Local Preview Mode: generate Blob URL
+          const pretty = JSON.stringify(check.parsed, null, 2);
+          const blob = new Blob([pretty], { type: 'application/json' });
+          const blobUrl = URL.createObjectURL(blob);
+          const localId = 'local-' + Math.random().toString(36).slice(2, 10);
+
+          state.activeBlobUrls.set(localId, blobUrl);
+
+          entry = {
+            id: localId,
+            binId: localId,
+            name: binName,
+            url: blobUrl,
+            size: check.bytes,
+            createdAt: Date.now(),
+            expiresAt,
+            mode: 'local',
+            isPrivate: false,
+            content: pretty
+          };
+          showToast('Local preview URL generated!', 'success');
+        }
+
+        state.lastResult = entry;
+        state.history.unshift(entry);
+        saveHistory();
+        displayResultCard(entry);
+
+      } catch (err) {
+        showToast(err.message || 'Upload failed.', 'error');
+      } finally {
+        el.generateBtn.disabled = false;
+        el.generateIcon.classList.remove('hidden');
+        el.generateSpinner.classList.add('hidden');
+        el.generateBtnText.textContent = 'Generate URL';
+      }
+    }
+
+    function displayResultCard(entry) {
+      el.resultCard.classList.remove('hidden');
+      el.resultModeTag.textContent = entry.mode === 'api' ? 'JSONBin.io' : 'Local Preview';
+      el.resultUrlInput.value = entry.url;
+      el.openResultLink.href = entry.url;
+      el.metaBinId.textContent = entry.binId;
+      el.metaSize.textContent = formatBytes(entry.size);
+      el.metaCreated.textContent = formatTimeAgo(entry.createdAt);
+      el.metaExpiry.textContent = formatCountdown(entry.expiresAt);
+      el.resultCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    // Global actions for history table
+    window.appCopyUrl = (id) => {
+      const item = state.history.find(h => h.id === id);
+      if (item) copyText(item.url, 'URL copied to clipboard!');
+    };
+
+    window.appViewJson = (id) => {
+      const item = state.history.find(h => h.id === id);
+      if (!item) return;
+      el.modalTitle.textContent = item.name || 'JSON Preview';
+      el.modalSubtitle.textContent = item.url;
+      el.modalJsonContent.textContent = item.content || '{}';
+      el.jsonModal.classList.remove('hidden');
+      el.jsonModal.classList.add('flex');
+    };
+
+    window.appDeleteBin = async (id) => {
+      const item = state.history.find(h => h.id === id);
+      if (!item) return;
+
+      if (item.mode === 'api' && state.apiKey) {
+        try {
+          const res = await fetch(`https://api.jsonbin.io/v3/b/${item.binId}`, {
+            method: 'DELETE',
+            headers: { 'X-Master-Key': state.apiKey }
+          });
+          if (res.ok) {
+            showToast('Deleted bin from JSONBin.io & history.', 'success');
+          } else {
+            showToast('Removed from local history (API delete failed).', 'info');
+          }
+        } catch {
+          showToast('Removed from local history (network error on API delete).', 'info');
+        }
+      } else {
+        showToast('Removed from history.', 'info');
+      }
+
+      state.history = state.history.filter(h => h.id !== id);
+      saveHistory();
+    };
+
+    // =========================================================================
+    // Event Listeners
+    // =========================================================================
+    el.themeToggle.addEventListener('click', () => {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem(STORAGE_KEY_THEME, isDark ? 'dark' : 'light');
+    });
+
+    el.modeLocalBtn.addEventListener('click', () => applyMode('local'));
+    el.modeApiBtn.addEventListener('click', () => applyMode('api'));
+    el.headerModeBtn.addEventListener('click', () => applyMode(state.mode === 'local' ? 'api' : 'local'));
+
+    el.toggleKeyVisibility.addEventListener('click', () => {
+      const isPwd = el.apiKeyInput.type === 'password';
+      el.apiKeyInput.type = isPwd ? 'text' : 'password';
+      el.eyeOpenIcon.classList.toggle('hidden', isPwd);
+      el.eyeClosedIcon.classList.toggle('hidden', !isPwd);
+    });
+
+    el.saveKeyBtn.addEventListener('click', () => {
+      const key = el.apiKeyInput.value.trim();
+      if (!key) {
+        showToast('Please enter an API key first.', 'error');
+        return;
+      }
+      state.apiKey = key;
+      localStorage.setItem(STORAGE_KEY_API, key);
+      applyMode('api');
+      showToast('API Key saved locally & switched to JSONBin.io Mode.', 'success');
+    });
+
+    el.clearKeyBtn.addEventListener('click', () => {
+      state.apiKey = '';
+      el.apiKeyInput.value = '';
+      localStorage.removeItem(STORAGE_KEY_API);
+      applyMode('local');
+      showToast('API Key cleared from browser.', 'info');
+    });
+
+    el.tabUploadBtn.addEventListener('click', () => switchTab('upload'));
+    el.tabEditorBtn.addEventListener('click', () => switchTab('editor'));
+
+    el.dropZone.addEventListener('click', () => el.fileInput.click());
+    el.fileInput.addEventListener('change', (e) => handleFileSelect(e.target.files[0]));
+
+    el.dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      el.dropZone.classList.add('border-indigo-500', 'bg-indigo-50/50', 'dark:bg-indigo-500/10');
+    });
+    el.dropZone.addEventListener('dragleave', () => {
+      el.dropZone.classList.remove('border-indigo-500', 'bg-indigo-50/50', 'dark:bg-indigo-500/10');
+    });
+    el.dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      el.dropZone.classList.remove('border-indigo-500', 'bg-indigo-50/50', 'dark:bg-indigo-500/10');
+      const file = e.dataTransfer.files[0];
+      if (file) handleFileSelect(file);
+    });
+
+    el.loadSampleBtn.addEventListener('click', () => {
+      el.jsonEditor.value = JSON.stringify(SAMPLE_JSON, null, 2);
+      el.binNameInput.value = 'sample-config';
+      validateJsonInput();
+      switchTab('editor');
+      showToast('Sample JSON loaded into editor.', 'info');
+    });
+
+    el.jsonEditor.addEventListener('input', validateJsonInput);
+
+    el.prettifyBtn.addEventListener('click', () => {
+      const check = validateJsonInput();
+      if (!check.valid) return showToast('Fix JSON errors before formatting.', 'error');
+      el.jsonEditor.value = JSON.stringify(check.parsed, null, 2);
+      validateJsonInput();
+    });
+
+    el.minifyBtn.addEventListener('click', () => {
+      const check = validateJsonInput();
+      if (!check.valid) return showToast('Fix JSON errors before minifying.', 'error');
+      el.jsonEditor.value = JSON.stringify(check.parsed);
+      validateJsonInput();
+    });
+
+    el.clearEditorBtn.addEventListener('click', () => {
+      el.jsonEditor.value = '';
+      el.selectedFileLabel.classList.add('hidden');
+      validateJsonInput();
+    });
+
+    el.durationPills.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.duration;
+        state.selectedDuration = val === 'never' ? null : Number(val);
+        updateDurationUI();
+      });
+    });
+
+    el.generateBtn.addEventListener('click', handleGenerateUrl);
+
+    el.copyResultUrlBtn.addEventListener('click', () => {
+      if (el.resultUrlInput.value) copyText(el.resultUrlInput.value, 'Shareable URL copied!');
+    });
+
+    el.copySnippetBtn.addEventListener('click', () => {
+      if (!state.lastResult) return;
+      const snippet = state.lastResult.mode === 'api' && state.lastResult.isPrivate
+        ? `fetch("${state.lastResult.url}", {\n  headers: { "X-Master-Key": "YOUR_API_KEY" }\n})\n  .then(res => res.json())\n  .then(data => console.log(data.record));`
+        : `fetch("${state.lastResult.url}")\n  .then(res => res.json())\n  .then(data => console.log(data));`;
+      copyText(snippet, 'JavaScript fetch() snippet copied!');
+    });
+
+    el.clearHistoryBtn.addEventListener('click', () => {
+      state.history = [];
+      saveHistory();
+      showToast('Local history cleared.', 'info');
+    });
+
+    el.modalCloseBtn.addEventListener('click', () => {
+      el.jsonModal.classList.add('hidden');
+      el.jsonModal.classList.remove('flex');
+    });
+    el.jsonModal.addEventListener('click', (e) => {
+      if (e.target === el.jsonModal) {
+        el.jsonModal.classList.add('hidden');
+        el.jsonModal.classList.remove('flex');
+      }
+    });
+    el.modalCopyBtn.addEventListener('click', () => {
+      copyText(el.modalJsonContent.textContent, 'JSON copied to clipboard!');
+    });
+
+    // =========================================================================
+    // Init
+    // =========================================================================
+    (function init() {
+      const savedTheme = localStorage.getItem(STORAGE_KEY_THEME);
+      if (savedTheme === 'light') {
+        document.documentElement.classList.remove('dark');
+      }
+
+      const savedKey = localStorage.getItem(STORAGE_KEY_API);
+      if (savedKey) {
+        state.apiKey = savedKey;
+        el.apiKeyInput.value = savedKey;
+        applyMode('api');
+      } else {
+        applyMode('local');
+      }
+
+      el.jsonEditor.value = JSON.stringify(SAMPLE_JSON, null, 2);
+      validateJsonInput();
+      updateDurationUI();
+      loadHistory();
+    })();
+  </script>
+</body>
+</html>
