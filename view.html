@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Viewing JSON — JsonHost</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%236c5cff'/%3E%3Ctext x='50' y='66' font-size='44' text-anchor='middle' fill='white' font-family='monospace' font-weight='bold'%3E%7B%7D%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css?v=3">
+</head>
+<body>
+<div class="wrap">
+  <header class="top" style="text-align:left;padding-top:8px">
+    <div class="logo"><span class="badge">{ }</span> JsonHost</div>
+  </header>
+
+  <section class="card">
+    <div class="viewer-head">
+      <div>
+        <h1 id="viewTitle">Loading…</h1>
+        <div class="help" id="viewSub"></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn copy" id="copyRawBtn" type="button">📋 Copy URL</button>
+        <button class="btn copy" id="downloadBtn" type="button">⬇️ Download .json</button>
+        <a class="btn copy" id="openRawBtn" href="#" target="_blank" rel="noopener" style="text-decoration:none">🔗 Open raw JSON</a>
+        <button class="btn danger-ghost hidden" id="deleteBtn" type="button">🗑️ Delete</button>
+      </div>
+    </div>
+
+    <div class="viewer-stats" id="viewStats"></div>
+
+    <div id="passwordGate" class="password-gate hidden">
+      <div style="font-size:2rem">🔒</div>
+      <h2>This JSON is password protected</h2>
+      <p class="hint">Enter the password to view it.</p>
+      <input type="password" id="gatePassword" placeholder="Password" autocomplete="off">
+      <br><button class="btn copy" id="gateUnlock" type="button" style="margin-top:14px;background:var(--accent);border-color:var(--accent);color:#fff">🔓 Unlock</button>
+    </div>
+
+    <div id="errorGate" class="hidden" style="text-align:center;padding:12px 0">
+      <div style="font-size:2rem">😕</div>
+      <h2 id="errorTitle">Something went wrong</h2>
+      <p class="hint" id="errorText"></p>
+    </div>
+
+    <pre class="json-view hidden" id="jsonView"></pre>
+  </section>
+
+  <section class="card hidden" id="howCard">
+    <h2>💻 Use this URL in your app</h2>
+    <pre class="snippet" id="viewSnippet"></pre>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+      <button class="btn copy" id="copySnippetBtn" type="button">📋 Copy snippet</button>
+      <a class="btn copy" href="index.html" style="text-decoration:none">＋ Create a new JSON URL</a>
+    </div>
+  </section>
+
+  <footer>Raw JSON is served with open CORS, so any app can fetch it. <a href="index.html">Create your own →</a></footer>
+</div>
+<div class="toast" id="toast"></div>
+<script src="view.js?v=3"></script>
+</body>
+</html>
