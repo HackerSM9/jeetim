@@ -152,7 +152,7 @@ const MIME = {
 function serveFile(res, filePath) {
   fs.readFile(filePath, (err, data) => {
     if (err) return sendJson(res, 404, { error: 'Not found' });
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream', 'Cache-Control': 'no-cache, no-store, must-revalidate' });
     res.end(data);
   });
 }
@@ -261,7 +261,7 @@ async function handleUpload(req, res) {
         note: 'Stored on your Jsonbin.io account. Anyone with the link can read it; only your Master Key can delete it. Manage it from your Jsonbin dashboard.',
       });
     } catch (e) {
-      return sendJson(res, 502, { error: 'Could not reach api.jsonbin.io: ' + e.message });
+      return sendJson(res, 502, { error: 'Could not reach api.jsonbin.io from this server: ' + e.message + '. (This sandbox/host blocks outbound calls to api.jsonbin.io. The browser app now uploads to Jsonbin directly from the browser — use that, or use Built-in mode here.)' });
     }
   }
 

@@ -292,19 +292,27 @@ async function uploadViaJsonbin(contentText, name) {
   const parsed = JSON.parse(contentText);
   const key = els.jsonbinKey.value.trim() || savedJsonbinKey();
   if (!key) throw new Error('Jsonbin mode needs your API key. Get one free at https://jsonbin.io/api-key and paste it above.');
-  const res = await fetch('https://api.jsonbin.io/v3/b', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Master-Key': key,
-      'X-Bin-Private': 'false',
-      'X-Bin-Name': name,
-    },
-    body: JSON.stringify(parsed),
-  });
+  let res;
+  try {
+    res = await fetch('https://api.jsonbin.io/v3/b', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Master-Key': key,
+        'X-Bin-Private': 'false',
+        'X-Bin-Name': name,
+      },
+      body: JSON.stringify(parsed),
+    });
+  } catch (netErr) {
+    throw new Error('Could not reach api.jsonbin.io from your browser (network error): ' + netErr.message + '. Check your internet connection and try again — or switch to 🚀 Built-in mode.');
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(`Jsonbin rejected the upload (${res.status}): ${data.message || res.statusText}. Please check your API key.`);
+    const hint = res.status >= 500
+      ? ' This looks like a temporary Jsonbin server error — please press Upload again in a moment.'
+      : ' Please check your API key (free at https://jsonbin.io/api-key).';
+    throw new Error(`Jsonbin rejected the upload (${res.status}): ${data.message || res.statusText}.${hint}`);
   }
   const id = data.metadata && data.metadata.id;
   if (!id) throw new Error('Jsonbin did not return a bin id.');
