@@ -17,12 +17,17 @@ const els = {
   tokenBox: $('tokenBox'), deleteTokenText: $('deleteTokenText'),
   snippetBox: $('snippetBox'), myUploadsList: $('myUploadsList'), toast: $('toast'),
   ghNotice: $('ghNotice'),
+  previewNotice: $('previewNotice'),
+  jsonbinConnStatus: $('jsonbinConnStatus'),
 };
 
 /* GitHub Pages = static hosting only (no Node server / database).
    Detection: hostname ends with github.io */
 const isGitHubPagesHost = () => location.hostname.endsWith('github.io');
 const basePath = () => location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);
+/* Arena live-preview sandbox: the page runs inside an e2b.app iframe and
+   external fetches (api.jsonbin.io) are blocked there. */
+const isPreviewHost = () => location.hostname.includes('.e2b.app');
 
 let currentJsonText = '';       // the JSON candidate (file content or pasted text)
 let currentJsonValid = false;
@@ -173,6 +178,7 @@ function setStorage(mode) {
   els.password.placeholder = mode === 'jsonbin'
     ? 'Not available in Jsonbin mode (anyone with the link can read)'
     : 'Leave blank for a public URL';
+  if (mode === 'jsonbin') testJsonbinConnection();
   updateExpiryPreview();
 }
 els.storageBuiltin.addEventListener('click', () => {
@@ -288,10 +294,8 @@ function savedJsonbinKey() {
    GitHub Pages (static hosting): no server of ours is involved at all.
    The bin is public-readable (anyone with the link can GET it, like a share
    link) but only the owner (Master Key) can modify/delete it. */
-async function uploadViaJsonbin(contentText, name) {
+async function uploadViaJsonbinDirect(contentText, name, key) {
   const parsed = JSON.parse(contentText);
-  const key = els.jsonbinKey.value.trim() || savedJsonbinKey();
-  if (!key) throw new Error('Jsonbin mode needs your API key. Get one free at https://jsonbin.io/api-key and paste it above.');
   let res;
   try {
     res = await fetch('https://api.jsonbin.io/v3/b', {
@@ -305,14 +309,18 @@ async function uploadViaJsonbin(contentText, name) {
       body: JSON.stringify(parsed),
     });
   } catch (netErr) {
-    throw new Error('Could not reach api.jsonbin.io from your browser (network error): ' + netErr.message + '. Check your internet connection and try again — or switch to 🚀 Built-in mode.');
+    const e = new Error('Direct browser → api.jsonbin.io failed (network/CORS): ' + netErr.message);
+    e.isNetworkError = true;
+    throw e;
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const hint = res.status >= 500
       ? ' This looks like a temporary Jsonbin server error — please press Upload again in a moment.'
       : ' Please check your API key (free at https://jsonbin.io/api-key).';
-    throw new Error(`Jsonbin rejected the upload (${res.status}): ${data.message || res.statusText}.${hint}`);
+    const e = new Error(`Jsonbin rejected the upload (${res.status}): ${data.message || res.statusText}.${hint}`);
+    e.isHttpError = true;
+    throw e;
   }
   const id = data.metadata && data.metadata.id;
   if (!id) throw new Error('Jsonbin did not return a bin id.');
@@ -331,6 +339,68 @@ async function uploadViaJsonbin(contentText, name) {
     viewUrl: `${viewBase}?id=${encodeURIComponent(id)}&src=jsonbin${expiresAt ? `&exp=${expiresAt}` : ''}`,
     deleteToken: null,
   };
+}
+
+/* Jsonbin upload with fallback:
+   1) direct from the browser (works on GitHub Pages / any real hosting)
+   2) if the browser call is blocked (network/CORS, e.g. inside the Arena
+      preview iframe) and this app runs on a Node server, retry through
+      that server (POST api/upload) — works on hosts with internet egress.
+   HTTP rejections (bad key, Jsonbin 5xx) are NOT retried: they are real
+   answers from Jsonbin. */
+async function uploadViaJsonbin(contentText, name) {
+  const key = els.jsonbinKey.value.trim() || savedJsonbinKey();
+  if (!key) throw new Error('Jsonbin mode needs your API key. Get one free at https://jsonbin.io/api-key and paste it above.');
+  try {
+    return await uploadViaJsonbinDirect(contentText, name, key);
+  } catch (directErr) {
+    if (!directErr.isNetworkError) throw directErr;
+    if (isGitHubPagesHost()) {
+      throw new Error(directErr.message + '\nOn GitHub Pages there is no server fallback. Check your connection / disable VPN or ad-blocker for api.jsonbin.io, then try again. (In the Arena preview, use 🚀 Built-in mode instead.)');
+    }
+    try {
+      const res = await fetch('api/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: contentText, name, storage: 'jsonbin', jsonbinApiKey: key }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Server proxy failed (${res.status})`);
+      const expiresAt = selectedSeconds ? Date.now() + selectedSeconds * 1000 : null;
+      return {
+        ...data,
+        expiresAt,
+        viewUrl: `${location.origin}${basePath()}view.html?id=${encodeURIComponent(data.id)}&src=jsonbin${expiresAt ? `&exp=${expiresAt}` : ''}`,
+      };
+    } catch (proxyErr) {
+      throw new Error(directErr.message + '\nFallback via this server also failed: ' + proxyErr.message + '\n💡 ' + (isPreviewHost()
+        ? 'This Arena preview blocks Jsonbin calls both from the page and from the sandbox server — use 🚀 Built-in mode here for testing. ☁️ Jsonbin mode will work on your deployed GitHub Pages site.'
+        : 'Try again in a moment, or use 🚀 Built-in mode.'));
+    }
+  }
+}
+
+/* One-time reachability check shown in the Jsonbin panel. Any HTTP answer
+   (even 404 for the dummy id) means the network path works; a TypeError
+   means the call is blocked before it leaves the page (preview iframe /
+   network / blocker). */
+let _jbPingDone = false;
+async function testJsonbinConnection() {
+  const el = els.jsonbinConnStatus;
+  if (!el || _jbPingDone) return;
+  _jbPingDone = true;
+  el.textContent = '🌐 Testing connection to api.jsonbin.io…';
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 8000);
+    const res = await fetch('https://api.jsonbin.io/v3/b/000000000000000000000000', { signal: ctrl.signal });
+    clearTimeout(t);
+    el.innerHTML = `🌐 api.jsonbin.io reachable from this page ✅ (server answered HTTP ${res.status})`;
+  } catch (e) {
+    el.innerHTML = isPreviewHost()
+      ? '🌐 api.jsonbin.io is <b>blocked from this Arena preview</b> ❌ — Jsonbin mode cannot upload here. Use 🚀 Built-in mode in preview; Jsonbin mode works on your deployed site.'
+      : '🌐 Could not reach api.jsonbin.io from this page ❌ (' + escapeHtml(e.message) + '). Check internet / VPN / ad-blocker, then press Upload again.';
+  }
 }
 
 /* On GitHub Pages there is no server to enforce expiry, so when the owner
@@ -484,6 +554,7 @@ els.uploadBtn.addEventListener('click', async () => {
 });
 
 /* -------------------------------------------------------------- init -- */
+if (isPreviewHost() && els.previewNotice) els.previewNotice.classList.remove('hidden');
 if (isGitHubPagesHost()) {
   if (els.ghNotice) els.ghNotice.classList.remove('hidden');
   setStorage('jsonbin'); // the only mode that can work on static hosting
