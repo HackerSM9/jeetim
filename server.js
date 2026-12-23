@@ -29,7 +29,9 @@ const HOST = process.env.HOST || '0.0.0.0';
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const FILES_DIR = path.join(DATA_DIR, 'files');
 const STORE_FILE = path.join(DATA_DIR, 'store.json');
-const PUBLIC_DIR = path.join(__dirname, 'public');
+// Frontend files live at the repo root (index.html, view.html, app.js, ...)
+// so the same folder also works as a GitHub Pages site.
+const PUBLIC_DIR = __dirname;
 const MAX_BYTES = parseInt(process.env.MAX_UPLOAD_MB || '2', 10) * 1024 * 1024;
 const MAX_EXPIRY_SECONDS = 10 * 365 * 24 * 3600; // 10 years
 const RESERVED = new Set([
@@ -231,7 +233,7 @@ async function handleUpload(req, res) {
         headers: {
           'Content-Type': 'application/json',
           'X-Master-Key': apiKey,
-          'X-Bin-Private': 'true',
+          'X-Bin-Private': 'false', // anyone with the link can read; only owner key can delete
           'X-Bin-Name': name,
         },
         body: JSON.stringify(parsed),
@@ -256,7 +258,7 @@ async function handleUpload(req, res) {
         apiUrl: `https://api.jsonbin.io/v3/b/${id}?meta=false`,
         viewUrl: `https://jsonbin.io/b/${id}`,
         deleteToken: null,
-        note: 'Stored on your Jsonbin.io account (private bin). It does not auto-expire — manage/delete it from your Jsonbin dashboard.',
+        note: 'Stored on your Jsonbin.io account. Anyone with the link can read it; only your Master Key can delete it. Manage it from your Jsonbin dashboard.',
       });
     } catch (e) {
       return sendJson(res, 502, { error: 'Could not reach api.jsonbin.io: ' + e.message });
@@ -322,7 +324,7 @@ async function handleUpload(req, res) {
     expiresAt,
     rawUrl: `${base}/r/${id}`,
     apiUrl: `${base}/api/${id}`,
-    viewUrl: `${base}/view/${id}`,
+    viewUrl: `${base}/view.html?id=${id}&src=builtin`,
     deleteToken, // shown once — needed to delete later
   });
 }
@@ -342,8 +344,13 @@ async function handleRequest(req, res) {
   if (method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
     return serveFile(res, path.join(PUBLIC_DIR, 'index.html'));
   }
-  if (method === 'GET' && ['/styles.css', '/app.js', '/view.js', '/favicon.svg'].includes(pathname)) {
-    return serveFile(res, path.join(PUBLIC_DIR, pathname.slice(1)));
+  if (method === 'GET' && pathname === '/view.html') {
+    return serveFile(res, path.join(PUBLIC_DIR, 'view.html'));
+  }
+  const staticFile = ['styles.css', 'app.js', 'view.js', 'favicon.svg']
+    .find((f) => pathname === '/' + f || pathname === '/view/' + f);
+  if (method === 'GET' && staticFile) {
+    return serveFile(res, path.join(PUBLIC_DIR, staticFile));
   }
 
   // Health

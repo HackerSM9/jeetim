@@ -4,20 +4,56 @@ A small **Jsonbin.io-style** web app: upload a JSON file (or paste JSON), choose
 **how long it should stay alive**, and get a **URL that serves exactly that JSON** —
 ready to `fetch()` from any other app, script, or project.
 
-- 📁 Upload a `.json` file (drag & drop) or paste JSON
-- ⏱️ Duration picker: 1 hour → 90 days → **never expires** (auto-deleted after expiry)
-- 🔗 You get 3 links per upload:
-  - **Raw URL** `/r/<id>` — returns the JSON, with open CORS (use this in your app)
-  - **API URL** `/api/<id>` — same JSON + `X-Expires-At` header
-  - **Viewer page** `/view/<id>` — pretty-printed JSON with copy/download
-- 🔒 Optional password protection, custom URL slug (`/r/my-data`), delete token
-- ☁️ **Optional Jsonbin.io mode** — store the bin on *your own* Jsonbin account using
-  your API key, so it lives as long as your account does
-- 🗂️ "My uploads" list (in the browser) with copy/view/delete
+- 📁 Upload a `.json` file (drag & drop) or paste JSON — validated before upload
+- ⏱️ Duration picker: 1 hour → 90 days → **never expires**
+- 🔗 You get 3 links per upload: raw JSON URL, API URL, and a pretty viewer page
+- 🔒 Optional password + custom URL slug + delete token (built-in server mode)
+- ☁️ **Jsonbin.io mode** — browser uploads straight to *your* Jsonbin account:
+  longest retention, and it works on static hosting (GitHub Pages) with no server
+- 🗂️ "My uploads" list (in the browser) with copy/view/delete + auto-delete of expired bins
 
-## Run locally
+---
 
-Requires Node.js ≥ 18. No dependencies to install (zero-dependency server).
+## 🌐 Deploy on GitHub Pages (recommended for this repo)
+
+GitHub Pages hosts **static files only** — it cannot run a Node server or a
+database. This repo is laid out for it: `index.html` and friends live at the
+repo **root**, so Pages can serve them directly.
+
+1. Go to your repo → **Settings → Pages**
+2. **Build and deployment → Source: “Deploy from a branch”**
+3. Branch: `main` (merge this feature branch first) or this branch
+   `arena/9c1b5c34-jeetim`, folder: **`/(root)`** → **Save**
+4. Wait ~1 minute. Your site is live at
+   `https://<username>.github.io/jeetim/`
+
+Then on the site, pick **“☁️ My Jsonbin.io account”**, paste your Master Key
+(free at <https://jsonbin.io/api-key>), upload JSON, and copy the URL — e.g.
+`https://api.jsonbin.io/v3/b/690abc123def4567?meta=false`. That URL lives on
+**your** Jsonbin account and works from anywhere, for as long as your account
+does. No server needed — your browser talks to Jsonbin directly.
+
+### What works / doesn't work on GitHub Pages
+
+| Feature | GitHub Pages (static) | Node host (Render etc.) |
+|---|---|---|
+| ☁️ Jsonbin mode (upload + URL) | ✅ works 100% in-browser | ✅ also works |
+| 🚀 Built-in storage mode | ❌ needs a server — app warns & blocks it | ✅ works |
+| Duration / expiry | Tracked in your browser; expired bins are **auto-deleted from Jsonbin** when you open the site with the key remembered (tick “remember key”) | ✅ enforced by the server, files auto-deleted |
+| Password protection | ❌ (Jsonbin links are readable by anyone who has them) | ✅ |
+| Viewer page `view.html?id=…&src=jsonbin` | ✅ fetches Jsonbin directly | ✅ |
+
+Honest note on expiry in Jsonbin mode: Jsonbin itself has no expiry setting,
+so the raw Jsonbin URL stays live until the bin is deleted. The duration you
+pick is tracked in this browser (My Uploads shows the countdown), and with
+“remember key” ticked the site deletes the bin from Jsonbin automatically
+once you open it after the expiry time.
+
+---
+
+## 💻 Run locally (Node server mode)
+
+Requires Node.js ≥ 18. Zero dependencies — nothing to install.
 
 ```bash
 npm start          # or: node server.js
@@ -26,75 +62,52 @@ npm start          # or: node server.js
 
 Environment variables:
 
-| Variable       | Default | Meaning                                   |
-|----------------|---------|-------------------------------------------|
-| `PORT`         | `3000`  | Port to listen on                         |
-| `HOST`         | `0.0.0.0` | Bind address                            |
-| `DATA_DIR`     | `./data` | Where uploads + index are stored         |
-| `MAX_UPLOAD_MB`| `2`     | Max JSON size in MB                       |
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `3000` | Port to listen on |
+| `HOST` | `0.0.0.0` | Bind address |
+| `DATA_DIR` | `./data` | Where uploads + index are stored |
+| `MAX_UPLOAD_MB` | `2` | Max JSON size in MB |
 
-## How the two storage modes work
+In this mode **built-in storage** saves files under `DATA_DIR/files/` with an
+index in `DATA_DIR/store.json`, each with `expiresAt = now + chosen duration`
+(expired files are swept and return `410 Gone`). ⚠️ Attach a **persistent
+disk/volume** on your host (or files vanish on redeploy) — or just use Jsonbin
+mode, which persists on your Jsonbin account. A `Dockerfile` with a data
+volume is included.
 
-### 1. Built-in (this server)
-Files are saved under `DATA_DIR/files/` with an index in `DATA_DIR/store.json`.
-Each upload gets `expiresAt = now + chosen duration`; an hourly sweep (and lazy
-checks on access) deletes expired files. `410 Gone` is returned after expiry.
-
-> ⚠️ **Persistence warning:** this only lasts as long as the host's disk does.
-> On ephemeral hosts (free tiers that restart/redeploy), attach a **persistent
-> disk/volume** and set `DATA_DIR` to it (e.g. Render Persistent Disk, a VPS
-> folder, Docker volume — see the included `Dockerfile`). Otherwise uploads can
-> be lost on restart/redeploy.
-
-### 2. Jsonbin.io (your account — long-term)
-Pick "☁️ My Jsonbin.io account", paste a Master Key from
-<https://jsonbin.io/api-key>, and the bin is created on **your** account as a
-private bin via `POST https://api.jsonbin.io/v3/b`. The key is forwarded only for
-that one request and is **never stored or logged** by this server (you may
-optionally remember it in your own browser's localStorage).
-
-You get the raw bin URL `https://api.jsonbin.io/v3/b/<id>?meta=false`.
-Note: Jsonbin bins don't have a native auto-expiry — manage/delete them from your
-Jsonbin dashboard. That's exactly why this mode keeps files the longest.
-
-## Use your URL in another app
+## 🔌 Use your URL in another app
 
 ```js
 // JavaScript
-const res = await fetch("https://your-host/r/abc123XYZ9");
+const res = await fetch("https://api.jsonbin.io/v3/b/690abc123def4567?meta=false");
 const data = await res.json();
 ```
 ```python
 # Python
 import requests
-data = requests.get("https://your-host/r/abc123XYZ9").json()
+data = requests.get("https://api.jsonbin.io/v3/b/690abc123def4567?meta=false").json()
 ```
 ```bash
-# cURL
-curl "https://your-host/r/abc123XYZ9"
+curl "https://api.jsonbin.io/v3/b/690abc123def4567?meta=false"
 ```
 
-Password-protected uploads (built-in mode): send header `x-json-password: <pw>`
-or append `?password=<pw>` to the URL.
+Password-protected built-in uploads: header `x-json-password: <pw>` or `?password=<pw>`.
 
-## API
+## 📡 API (Node server mode)
 
-| Method | Route             | Description |
-|--------|-------------------|-------------|
-| `POST` | `/api/upload`     | `{content, name, slug, expiresInSeconds, password, storage, jsonbinApiKey}` → URLs + delete token |
-| `GET`  | `/r/:id`          | Raw JSON (CORS `*`) |
-| `GET`  | `/api/:id`        | Raw JSON |
-| `GET`  | `/api/:id/meta`   | Metadata: name, createdAt, expiresAt, size, hasPassword |
-| `DELETE` | `/api/:id`      | Header `x-delete-token: <token from upload>` |
-| `GET`  | `/view/:id`       | Pretty viewer page |
-| `GET`  | `/api/health`     | Health check |
+| Method | Route | Description |
+|---|---|---|
+| `POST` | `/api/upload` | `{content, name, slug, expiresInSeconds, password, storage, jsonbinApiKey}` → URLs + delete token |
+| `GET` | `/r/:id` | Raw JSON (CORS `*`) |
+| `GET` | `/api/:id` | Raw JSON |
+| `GET` | `/api/:id/meta` | Metadata: name, createdAt, expiresAt, size, hasPassword |
+| `DELETE` | `/api/:id` | Header `x-delete-token: <token from upload>` |
+| `GET` | `/view.html?id=:id` | Pretty viewer page |
+| `GET` | `/api/health` | Health check |
 
-## Deploy
+## 🚀 Other deploy options
 
-Any Node host works (`npm start`, set `PORT`). Quick paths:
-
-- **Render:** New Web Service → connect repo → Runtime: Node, Build: *(blank)*,
-  Start: `npm start`. Add a Persistent Disk mounted at `/app/data` for
-  long-term built-in storage (or just use Jsonbin mode).
-- **Railway / Fly.io / VPS:** same start command; mount a volume at `DATA_DIR`.
+- **Render/Railway/Fly/VPS:** start command `npm start`, set `PORT`, mount a
+  persistent disk at `DATA_DIR` for built-in mode.
 - **Docker:** `docker build -t jsonhost . && docker run -p 3000:3000 -v jsonhost-data:/app/data jsonhost`

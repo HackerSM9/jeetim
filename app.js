@@ -16,7 +16,13 @@ const els = {
   resultViewUrl: $('resultViewUrl'), resultApiUrl: $('resultApiUrl'), resultMeta: $('resultMeta'),
   tokenBox: $('tokenBox'), deleteTokenText: $('deleteTokenText'),
   snippetBox: $('snippetBox'), myUploadsList: $('myUploadsList'), toast: $('toast'),
+  ghNotice: $('ghNotice'),
 };
+
+/* GitHub Pages = static hosting only (no Node server / database).
+   Detection: hostname ends with github.io */
+const isGitHubPagesHost = () => location.hostname.endsWith('github.io');
+const basePath = () => location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);
 
 let currentJsonText = '';       // the JSON candidate (file content or pasted text)
 let currentJsonValid = false;
@@ -130,7 +136,12 @@ els.dropzone.addEventListener('drop', (e) => handleFile(e.dataTransfer.files && 
 /* --------------------------------------------------------- duration -- */
 function updateExpiryPreview() {
   if (storageMode === 'jsonbin') {
-    els.expiryPreview.innerHTML = `☁️ <b>Jsonbin mode:</b> this bin will be stored on <b>your Jsonbin.io account</b> and will <b>not auto-expire</b>. Manage or delete it anytime from your Jsonbin dashboard — perfect for holding a file for a long time.`;
+    if (!selectedSeconds) {
+      els.expiryPreview.innerHTML = `☁️ <b>Jsonbin mode — never expires:</b> stored on <b>your Jsonbin.io account</b> and stays live until you delete it. Works 100% on GitHub Pages, no server needed.`;
+    } else {
+      const at = Date.now() + selectedSeconds * 1000;
+      els.expiryPreview.innerHTML = `☁️ <b>Jsonbin mode — ${selectedLabel}:</b> stored on <b>your Jsonbin.io account</b> (works on GitHub Pages ✓).<br>⏱️ Expiry is tracked here in this browser (until <b>${fmtDate(at)}</b>): tick “remember key” below and, when you next open this site after expiry, the bin is <b>auto-deleted from Jsonbin</b> for you. Until then the Jsonbin URL stays live — that is what holds your file for a long time.`;
+    }
     return;
   }
   if (!selectedSeconds) {
@@ -156,9 +167,18 @@ function setStorage(mode) {
   els.storageBuiltin.classList.toggle('active', mode === 'builtin');
   els.storageJsonbin.classList.toggle('active', mode === 'jsonbin');
   els.jsonbinPanel.classList.toggle('hidden', mode !== 'jsonbin');
+  // Password protection exists only in built-in (server) mode — Jsonbin bins
+  // are readable by anyone who has the link, there is no password option.
+  els.password.disabled = mode === 'jsonbin';
+  els.password.placeholder = mode === 'jsonbin'
+    ? 'Not available in Jsonbin mode (anyone with the link can read)'
+    : 'Leave blank for a public URL';
   updateExpiryPreview();
 }
-els.storageBuiltin.addEventListener('click', () => setStorage('builtin'));
+els.storageBuiltin.addEventListener('click', () => {
+  setStorage('builtin');
+  if (isGitHubPagesHost()) toast('⚠️ Built-in mode needs a Node server host — on GitHub Pages please use ☁️ Jsonbin mode.');
+});
 els.storageJsonbin.addEventListener('click', () => setStorage('jsonbin'));
 els.storageBuiltin.addEventListener('keydown', (e) => { if (e.key === 'Enter') setStorage('builtin'); });
 els.storageJsonbin.addEventListener('keydown', (e) => { if (e.key === 'Enter') setStorage('jsonbin'); });
@@ -260,17 +280,92 @@ function renderMyUploads() {
   });
 }
 
+function savedJsonbinKey() {
+  try { return localStorage.getItem('jh_jsonbin_key') || ''; } catch (_) { return ''; }
+}
+
+/* Direct browser -> Jsonbin.io upload. This is what makes the app work on
+   GitHub Pages (static hosting): no server of ours is involved at all.
+   The bin is public-readable (anyone with the link can GET it, like a share
+   link) but only the owner (Master Key) can modify/delete it. */
+async function uploadViaJsonbin(contentText, name) {
+  const parsed = JSON.parse(contentText);
+  const key = els.jsonbinKey.value.trim() || savedJsonbinKey();
+  if (!key) throw new Error('Jsonbin mode needs your API key. Get one free at https://jsonbin.io/api-key and paste it above.');
+  const res = await fetch('https://api.jsonbin.io/v3/b', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Master-Key': key,
+      'X-Bin-Private': 'false',
+      'X-Bin-Name': name,
+    },
+    body: JSON.stringify(parsed),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(`Jsonbin rejected the upload (${res.status}): ${data.message || res.statusText}. Please check your API key.`);
+  }
+  const id = data.metadata && data.metadata.id;
+  if (!id) throw new Error('Jsonbin did not return a bin id.');
+  const expiresAt = selectedSeconds ? Date.now() + selectedSeconds * 1000 : null;
+  const viewBase = `${location.origin}${basePath()}view.html`;
+  return {
+    ok: true,
+    storage: 'jsonbin',
+    id,
+    name,
+    size: new Blob([contentText]).size,
+    createdAt: Date.now(),
+    expiresAt,
+    rawUrl: `https://api.jsonbin.io/v3/b/${id}?meta=false`,
+    apiUrl: `https://api.jsonbin.io/v3/b/${id}?meta=false`,
+    viewUrl: `${viewBase}?id=${encodeURIComponent(id)}&src=jsonbin${expiresAt ? `&exp=${expiresAt}` : ''}`,
+    deleteToken: null,
+  };
+}
+
+/* On GitHub Pages there is no server to enforce expiry, so when the owner
+   opens this site with a remembered Jsonbin key, expired bins are deleted
+   from Jsonbin for real (DELETE needs the owner's Master Key). */
+async function sweepExpiredJsonbinUploads() {
+  const key = savedJsonbinKey();
+  if (!key) return;
+  const expired = loadUploads().filter((u) => u.storage === 'jsonbin' && u.expiresAt && Date.now() > u.expiresAt);
+  for (const u of expired) {
+    try {
+      const res = await fetch(`https://api.jsonbin.io/v3/b/${encodeURIComponent(u.id)}`, {
+        method: 'DELETE',
+        headers: { 'X-Master-Key': key },
+      });
+      if (res.ok || res.status === 404) removeUpload(u.id, u.storage);
+    } catch (_) { /* offline etc. — try again next visit */ }
+  }
+}
+
 async function deleteUpload(u) {
   if (u.storage === 'jsonbin') {
-    if (!confirm(`Remove "${u.name || u.id}" from this list?\n\nNote: the bin itself lives on your Jsonbin.io account — delete it there to remove it permanently.`)) return;
-    removeUpload(u.id, u.storage);
-    toast('Removed from this browser list.');
+    const key = els.jsonbinKey.value.trim() || savedJsonbinKey()
+      || prompt('Enter your Jsonbin.io Master Key to delete this bin from your Jsonbin account:');
+    if (!key) return;
+    if (!confirm(`Delete "${u.name || u.id}" from your Jsonbin.io account permanently?\nIts URL will stop working.`)) return;
+    try {
+      const res = await fetch(`https://api.jsonbin.io/v3/b/${encodeURIComponent(u.id)}`, {
+        method: 'DELETE',
+        headers: { 'X-Master-Key': key },
+      });
+      if (!res.ok && res.status !== 404) throw new Error(`Jsonbin delete failed (${res.status}). Check your API key.`);
+      removeUpload(u.id, u.storage);
+      toast('🗑️ Deleted from Jsonbin.io — the URL no longer works.');
+    } catch (e) {
+      showError(e.message);
+    }
     return;
   }
   const token = u.deleteToken || prompt(`Enter the delete token for "${u.name || u.id}" (shown when you uploaded it):`);
   if (!token) return;
   try {
-    const res = await fetch(`/api/${encodeURIComponent(u.id)}`, { method: 'DELETE', headers: { 'X-Delete-Token': token } });
+    const res = await fetch(`api/${encodeURIComponent(u.id)}`, { method: 'DELETE', headers: { 'X-Delete-Token': token } });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Delete failed.');
     removeUpload(u.id, u.storage);
@@ -306,21 +401,29 @@ els.uploadBtn.addEventListener('click', async () => {
   btn.textContent = storageMode === 'jsonbin' ? '☁️ Uploading to Jsonbin.io…' : '⬆️ Uploading…';
 
   try {
-    const res = await fetch('/api/upload', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        content: currentJsonText.trim(),
-        name: els.binName.value.trim() || 'data',
-        slug: storageMode === 'builtin' ? els.customSlug.value.trim() : '',
-        expiresInSeconds: selectedSeconds,
-        password: storageMode === 'builtin' ? els.password.value : '',
-        storage: storageMode,
-        jsonbinApiKey: storageMode === 'jsonbin' ? els.jsonbinKey.value.trim() : '',
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `Upload failed (${res.status}).`);
+    let data;
+    if (storageMode === 'jsonbin') {
+      // Browser -> Jsonbin.io directly. Works anywhere, incl. GitHub Pages.
+      data = await uploadViaJsonbin(currentJsonText.trim(), els.binName.value.trim() || 'data');
+    } else {
+      if (isGitHubPagesHost()) {
+        throw new Error('Built-in storage needs a Node server (GitHub Pages is static-only and cannot store files). Please switch to "☁️ My Jsonbin.io account" above — it works perfectly on GitHub Pages with your own Jsonbin key.');
+      }
+      const res = await fetch('api/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: currentJsonText.trim(),
+          name: els.binName.value.trim() || 'data',
+          slug: els.customSlug.value.trim(),
+          expiresInSeconds: selectedSeconds,
+          password: els.password.value,
+          storage: 'builtin',
+        }),
+      });
+      data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Upload failed (${res.status}).`);
+    }
 
     // remember / forget Jsonbin key per checkbox
     try {
@@ -373,5 +476,12 @@ els.uploadBtn.addEventListener('click', async () => {
 });
 
 /* -------------------------------------------------------------- init -- */
+if (isGitHubPagesHost()) {
+  if (els.ghNotice) els.ghNotice.classList.remove('hidden');
+  setStorage('jsonbin'); // the only mode that can work on static hosting
+} else {
+  setStorage(storageMode);
+}
 updateExpiryPreview();
 renderMyUploads();
+sweepExpiredJsonbinUploads(); // delete expired Jsonbin bins (owner browser)
